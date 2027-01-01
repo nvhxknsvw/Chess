@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketch chess</title>
+<meta name="claude:search" content="A chess site in the style of Chess.com, with everything unlocked. Play rated games against computer opponents matched to your Elo, and a coach explains every move in plain English. Includes full game review with accuracy and an evaluation graph, puzzles made from your own mistakes, PGN import, and progress insights. Looks like a sketchbook, with thick black outlines and pastel highlighter colors.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1b1a24);--dot:light-dark(#d9d6ea,#33313f);--card:light-dark(#ffffff,#25232f);--ink:light-dark(#16141f,#f3f0fb);--mute:light-dark(#5d5970,#b1acc4);--yel:light-dark(#ffe873,#6b5b12);--pink:light-dark(#ffc2dc,#73294c);--mint:light-dark(#bff3d4,#1f5b3d);--sky:light-dark(#c2e2ff,#22496e);--lav:light-dark(#dccfff,#463a78);--ora:light-dark(#ffd2a6,#734317);--sql:#f4f0ff;--sqd:#ab98e6;--hand:'Patrick Hand','Comic Sans MS',cursive}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg) radial-gradient(var(--dot) 1.2px,transparent 1.4px) 0 0/22px 22px;color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--hand);font-weight:400;line-height:1.05;margin:0}h1{font-size:34px}h2{font-size:27px}h3{font-size:21px}p{margin:6px 0}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,input,textarea{border:2.5px solid var(--ink);background:var(--card);border-radius:12px;padding:8px 14px;min-height:44px}
+button{cursor:pointer;font-weight:700}button:disabled{opacity:.45;cursor:default}
+button:not(:disabled):active{transform:translateY(2px)}.go{background:var(--yel)}.on{background:var(--lav)}
+:focus-visible{outline:3px solid #4a8df0;outline-offset:2px}
+.card{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;max-width:1240px;margin:0 auto;padding:14px 16px 10px}
+nav{display:flex;flex-wrap:wrap;gap:6px}nav a{color:inherit;text-decoration:none;font-weight:700;padding:9px 13px;border-radius:12px;border:2.5px solid transparent}
+nav a[aria-current]{background:var(--yel);border-color:var(--ink)}
+#me{margin-left:auto;font-weight:800;background:var(--mint);border:2.5px solid var(--ink);border-radius:99px;padding:5px 14px}
+main{max-width:1240px;margin:0 auto;padding:4px 16px 40px}
+#save{max-width:1240px;margin:0 auto;padding:0 16px 6px}
+</style>
+<header><h1>Sketch chess</h1>
+<nav aria-label="Sections"><a href="#play">Play</a><a href="#review">Review</a><a href="#puzzles">Puzzles</a><a href="#progress">Progress</a></nav>
+<span id="me">Loading…</span></header>
+<p id="save" class="mute" hidden></p>
+<main>
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(min-width:700px){.two{grid-template-columns:minmax(0,min(56vw,calc(100vh - 190px),660px)) minmax(260px,1fr)}}
+.pl{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700}.pl .ck{margin-left:auto;font:400 24px/1 var(--hand);border:2.5px solid var(--ink);border-radius:10px;padding:5px 12px;background:var(--card)}.pl .ck.t{background:var(--yel)}.pl .ck.low{background:var(--pink)}
+.bw{display:flex;gap:8px}.ev{width:16px;flex:none;border:2.5px solid var(--ink);border-radius:8px;background:#2a2735;position:relative;overflow:hidden}.ev i{position:absolute;left:0;right:0;bottom:0;background:#fff;transition:height .3s}.ev.fl i{bottom:auto;top:0}
+#board{position:relative;flex:1;aspect-ratio:1;border:3.5px solid var(--ink);border-radius:12px;overflow:hidden;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none;user-select:none;-webkit-user-select:none}
+.s{position:relative;background:var(--sql);border:0;border-radius:0;padding:0;min-height:0;display:block}.s:active{transform:none!important}.s.d{background:var(--sqd)}
+.s.l::before,.s.c::before,.s.x::before{content:"";position:absolute;inset:0;background:#ffe14d99}.s.x::before{background:#fff27acc}.s.c::before{background:radial-gradient(#ff5b6f 25%,#ff5b6f66 60%,transparent 75%)}
+.s.t::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#16141f55;z-index:2}.s.t.o::after{inset:5%;background:none;border:5px solid #16141f55}
+.s b{position:absolute;inset:2%;background:center/contain no-repeat;z-index:1;pointer-events:none}.s b.drag{z-index:9;opacity:.35}
+.s u{position:absolute;right:4px;bottom:1px;font:700 11px/1.2 Nunito,sans-serif;text-decoration:none;color:#4b3f7c;z-index:2}.s u.r{left:4px;top:2px;right:auto;bottom:auto}
+#arr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+#ghost{position:fixed;pointer-events:none;z-index:20;background:center/contain no-repeat}
+#promo{position:absolute;inset:0;background:#16141f88;display:flex;align-items:center;justify-content:center;gap:8px;z-index:8}#promo button{width:19%;aspect-ratio:1;background:#fff center/86% no-repeat}
+.side{display:flex;flex-direction:column;gap:12px}
+#coach{position:relative}#coach h3 span{padding:0 8px;border-radius:7px;background:var(--mint)}
+#coach .tip{border-top:2.5px dashed var(--dot);padding-top:8px}#coach .q{font-size:15px;color:var(--mute)}
+.brilliant{background:var(--sky)!important}.great{background:var(--sky)!important}.best,.excellent,.good{background:var(--mint)!important}.book{background:var(--ora)!important}.inaccuracy{background:var(--yel)!important}.mistake,.miss{background:var(--ora)!important}.blunder{background:var(--pink)!important}
+#moves{max-height:210px;overflow:auto;display:grid;grid-template-columns:2.2em 1fr 1fr;gap:2px 6px;align-content:start}
+#moves span{color:var(--mute);padding-top:4px}#moves button{border:2px solid transparent;border-radius:8px;min-height:32px;padding:1px 8px;text-align:left;background:none}#moves button.now{border-color:var(--ink)}
+#ask{display:flex;gap:6px}#ask input{flex:1}#aout{white-space:pre-wrap}
+</style>
+<div id="setup" hidden></div>
+<div id="game" class="two" hidden>
+ <div>
+  <div class="pl" id="ptop"></div>
+  <div class="bw"><div class="ev" id="ev" hidden><i></i></div><div id="board" role="group" aria-label="Chess board"></div><div id="comp-cap" hidden></div></div>
+  <div class="pl" id="pbot"></div>
+ </div>
+ <div class="side">
+  <div class="card" id="coach" aria-live="polite"></div>
+  <div id="compctl" class="card" style="margin-bottom:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong style="font-size:14px">Voice</strong><div class="seg" id="compseg" style="margin:0"><button data-cv="off" class="on" style="font-size:13px;padding:3px 10px">Off</button><button data-cv="companion" style="font-size:13px;padding:3px 10px">Companion</button><button data-cv="spectator" style="font-size:13px;padding:3px 10px">Spectator</button></div></div><div class="elrow" style="margin-top:8px"><input id="elkey" type="password" placeholder="ElevenLabs API key (optional)" autocomplete="off" style="flex:1;font-size:13px;padding:5px 10px;min-height:34px;border-radius:8px"><button id="elsave" style="font-size:12px;padding:3px 10px;min-height:34px">Save</button></div></div>
+  <div class="card" id="askc" hidden><h3>Ask the coach</h3><form id="ask"><input id="askq" placeholder="Why was that better?" aria-label="Question for the coach"><button class="go">Ask</button></form><p id="aout"></p></div>
+  <div class="card" id="mc"><p id="opn" class="mute"></p><div id="moves"></div></div>
+  <div class="row" id="ctl"></div>
+  <div id="xtra"></div>
+ </div>
+</div>
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.hero{background:var(--lav)}.big{font:400 72px/1 var(--hand)}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;width:100%;text-align:left;margin-top:8px}.li small{color:var(--mute);font-weight:500}.li .r{margin-left:auto}
+.tag{border:2px solid var(--ink);border-radius:8px;padding:0 8px;font-weight:700;font-size:14px}
+.br{display:grid;grid-template-columns:8.5em 1fr 3em;gap:8px;align-items:center;margin:7px 0}.br i{height:18px;border:2.5px solid var(--ink);border-radius:7px;background:var(--mint);display:block}
+svg.ch{display:block;width:100%;height:200px;overflow:visible}svg.ch text{font:700 13px Nunito,sans-serif;fill:var(--mute)}
+.showrow{float:right;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
+.showbtn{font:700 13px var(--hand);padding:2px 10px;border:2px solid var(--ink);border-radius:7px;background:var(--mint);cursor:pointer}
+.showbtn:active{transform:scale(.95)}
+.alwtog{display:inline-flex;align-items:center;gap:3px;font:500 12px var(--hand);cursor:pointer;user-select:none}
+.alwtog input{margin:0;accent-color:var(--grn)}
+#comp-cap{position:absolute;bottom:8px;left:8px;right:8px;background:rgba(22,20,31,.82);color:#f3f0fb;font:500 14px/1.4 Nunito,sans-serif;padding:8px 14px;border-radius:10px;text-align:center;z-index:6;transition:opacity .4s;pointer-events:none}
+.elrow{display:flex;gap:6px;align-items:center;margin-top:8px}.elrow input{flex:1;font-size:13px;padding:4px 10px;min-height:34px;border-radius:8px}
+#evg{cursor:pointer;height:90px}
+table{border-collapse:collapse;width:100%}td,th{padding:4px 6px;text-align:left}td+td,th+th{text-align:center}
+textarea{width:100%}
+</style>
+<div id="page" hidden></div>
+</main>
+<script src="chess.js"></script><script src="pieces.js"></script><script src="openings.js"></script><script src="puzzles.js"></script><script src="coach.js"></script><script src="companion.js"></script><script src="app.js"></script>
+</body></html>

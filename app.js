@@ -11,7 +11,7 @@ for(const[n,l]of window.OPENINGS){const g=new Chess();const ms=l.split(' ');ms.f
 /* ---------- engine: Stockfish 10 in a worker, one job at a time ---------- */
 class Eng{
  constructor(){this.q=Promise.resolve();this.w=null}
- boot(){if(this.w)return;this.w=new Worker('stockfish.js');this.ls=[];this.w.onmessage=e=>{const l=String(e.data);this.ls.push(l);if(l.startsWith('bestmove')&&this.cb){const c=this.cb;this.cb=null;c(this.ls)}};this.w.onerror=()=>{if(this.cb){const c=this.cb;this.cb=null;c([])}note('The chess engine could not start in this browser. Try Chrome on a computer.')};this.w.postMessage('uci');this.w.postMessage('setoption name Hash value 16');this.w.postMessage('setoption name Contempt value 0')}
+ boot(){if(this.w)return;this.w=new Worker('stockfish.js?v=1798779624');this.ls=[];this.w.onmessage=e=>{const l=String(e.data);this.ls.push(l);if(l.startsWith('bestmove')&&this.cb){const c=this.cb;this.cb=null;c(this.ls)}};this.w.onerror=()=>{if(this.cb){const c=this.cb;this.cb=null;c([])}note('The chess engine could not start in this browser. Try Chrome on a computer.')};this.w.postMessage('uci');this.w.postMessage('setoption name Hash value 16');this.w.postMessage('setoption name Contempt value 0')}
  run(fen,{d=12,mt=900,mp=1}={}){
   const job=()=>new Promise(r=>{this.boot();this.ls=[];this.cb=ls=>{const o=[];for(const l of ls){const m=/ multipv (\d+) score (cp|mate) (-?\d+)( \w+bound)?.* pv (.+)/.exec(l);if(m&&!m[4])o[m[1]-1]={[m[2]]:+m[3],pv:m[5].trim().split(' ').filter(x=>/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(x)).slice(0,8)}}
     const a=o.filter(Boolean);if(!a.length){const b=(ls[ls.length-1]||'').split(' ')[1];if(b&&b!=='(none)')a.push({cp:0,pv:[b]})}r({lines:a})};

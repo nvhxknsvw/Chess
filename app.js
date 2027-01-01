@@ -472,7 +472,11 @@ function showMoveArrows(g,c){
  B.arrows=arrows;paint();
 }
 /* ---------- companion toggle ---------- */
-document.getElementById('compseg').onclick=function(e){const b=e.target.closest('[data-cv]');if(!b)return;const v=b.dataset.cv;[...this.children].forEach(c=>c.classList.toggle('on',c.dataset.cv===v));if(v==='off'){window.Companion.enabled=false;window.Companion.spectatorMode=false}else if(v==='companion'){window.Companion.enabled=true;window.Companion.spectatorMode=false}else{window.Companion.enabled=true;window.Companion.spectatorMode=true}};
-document.getElementById('elsave').onclick=function(){const k=document.getElementById('elkey').value.trim();if(k){window.Companion.setApiKey(k);this.textContent='Saved!';setTimeout(()=>this.textContent='Save',1500)}};(function(){const ek=document.getElementById('elkey');if(ek&&window.Companion&&window.Companion.getApiKey())ek.value='••••••••'})();
+function setVoiceMode(v){const sg=document.getElementById('compseg');[...sg.children].forEach(c=>c.classList.toggle('on',c.dataset.cv===v));window.Companion.enabled=v!=='off';window.Companion.spectatorMode=v==='spectator';ls.set('voice',v)}
+setVoiceMode(ls.get('voice')||'off');
+const DEADSEG=function(e){const b=e.target.closest('[data-cv]');if(!b)return;const v=b.dataset.cv;[...this.children].forEach(c=>c.classList.toggle('on',c.dataset.cv===v));if(v==='off'){window.Companion.enabled=false;window.Companion.spectatorMode=false}else if(v==='companion'){window.Companion.enabled=true;window.Companion.spectatorMode=false}else{window.Companion.enabled=true;window.Companion.spectatorMode=true}};
+document.getElementById('compseg').onclick=e=>{const b=e.target.closest('[data-cv]');if(b)setVoiceMode(b.dataset.cv)};
+document.getElementById('eltest').onclick=async function(){const st=document.getElementById('elstat');this.disabled=true;st.hidden=false;st.textContent='Talking…';const r=await window.Companion.test();st.textContent=r||'Done.';this.disabled=false};
+document.getElementById('elsave').onclick=function(){const k=document.getElementById('elkey').value.trim();if(k&&!/^•+$/.test(k)){window.Companion.setApiKey(k);this.textContent='Saved!';setTimeout(()=>this.textContent='Save',1500)}};(function(){const ek=document.getElementById('elkey');if(ek&&window.Companion&&window.Companion.getApiKey())ek.value='••••••••'})();
 window.__sk={st:()=>({L,A,P,G,own,B,Z,view,say}),play:u=>B.on(u)};
 }

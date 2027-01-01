@@ -4,10 +4,12 @@ const root = typeof window !== 'undefined' ? window : {};
 /* ---- ElevenLabs config ---- */
 const EL_KEY_STORE = 'sketch_el_key';
 const EL_VOICE_STORE = 'sketch_el_voice';
-const DEFAULT_VOICE = '21m00Tcm4TlvDq8ikWAM';
+const DEFAULT_VOICE = 'FGY2WhTYpPnrIDTdsKH5'; /* Laura: free premade voice, upbeat and a bit sassy */
 let elKey = '', elVoice = DEFAULT_VOICE, currentAudio = null;
 try { elKey = localStorage.getItem(EL_KEY_STORE) || ''; } catch(e){}
 try { elVoice = localStorage.getItem(EL_VOICE_STORE) || DEFAULT_VOICE; } catch(e){}
+if(elVoice === '21m00Tcm4TlvDq8ikWAM') elVoice = DEFAULT_VOICE; /* Rachel needs a paid plan */
+let status = '';
 
 /* ---- Web Speech API fallback ---- */
 let wsVoice = null, wsReady = false;
@@ -89,6 +91,35 @@ function convertTeach(text){
   });
 }
 
+/* ---- ElevenLabs ---- */
+async function elPost(text){
+  return fetch('https://api.elevenlabs.io/v1/text-to-speech/' + elVoice + '?output_format=mp3_44100_64', {
+    method: 'POST',
+    headers: { 'xi-api-key': elKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, model_id: 'eleven_turbo_v2_5',
+      voice_settings: { stability: 0.35, similarity_boost: 0.8, style: 0.6, use_speaker_boost: true } })
+  });
+}
+/* find a voice this account may use: premade female, Laura first */
+async function freeVoice(){
+  const r = await fetch('https://api.elevenlabs.io/v2/voices?page_size=100', { headers: { 'xi-api-key': elKey } });
+  if(!r.ok) return null;
+  const vs = ((await r.json()).voices || []).filter(v => v.category === 'premade');
+  const f = vs.filter(v => v.labels && v.labels.gender === 'female');
+  const v = f.find(v => /^Laura/.test(v.name)) || f[0] || vs[0];
+  return v ? v.voice_id : null;
+}
+async function elFetch(text){
+  let r = await elPost(text);
+  if(r.status === 402 || r.status === 404 || r.status === 400){
+    const id = await freeVoice();
+    if(id && id !== elVoice){ elVoice = id; try{ localStorage.setItem(EL_VOICE_STORE, elVoice) }catch(e){} r = await elPost(text); }
+  }
+  if(r.status === 401) throw new Error('the key was rejected, check it or make a new one');
+  if(!r.ok){ let m = ''; try{ const j = await r.json(); m = j.detail && (j.detail.message || j.detail) }catch(e){} throw new Error('error ' + r.status + (m ? ': ' + m : '')); }
+  return r.blob();
+}
+
 /* ---- TTS engine ---- */
 async function speak(text, opts){
   if(!enabled) return;
@@ -97,26 +128,18 @@ async function speak(text, opts){
   if(typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   if(elKey){
     try{
-      const r = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + elVoice + '?output_format=mp3_44100_64', {
-        method: 'POST',
-        headers: { 'xi-api-key': elKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: text,
-          model_id: 'eleven_turbo_v2_5',
-          voice_settings: { stability: 0.35, similarity_boost: 0.8, style: 0.6, use_speaker_boost: true }
-        })
-      });
-      if(r.ok){
-        const blob = await r.blob(), url = URL.createObjectURL(blob);
-        const a = new Audio(url);
-        currentAudio = a;
-        a.play();
-        a.onended = () => { URL.revokeObjectURL(url); currentAudio = null; };
-        return;
-      }
-    } catch(e){ console.warn('ElevenLabs error, falling back:', e); }
+      const blob = await elFetch(text);
+      const url = URL.createObjectURL(blob), a = new Audio(url);
+      currentAudio = a;
+      a.onended = () => { URL.revokeObjectURL(url); currentAudio = null; };
+      await a.play();
+      status = 'ElevenLabs voice is working.';
+      return;
+    } catch(e){ status = 'ElevenLabs did not work (' + (e.message || e) + '), so the browser voice is talking instead.'; console.warn('ElevenLabs error, falling back:', e); }
   }
   if(!wsReady || typeof speechSynthesis === 'undefined') return;
+  if(!elKey) status = wsReady ? 'Using the browser voice. Add an ElevenLabs key for a better one.' : 'This browser has no voices.';
+  try{ speechSynthesis.resume(); }catch(e){}
   const u = new SpeechSynthesisUtterance(text);
   u.voice = wsVoice;
   u.rate = opts && opts.rate || 1.0;
@@ -692,6 +715,8 @@ const Companion = {
     speak(comment);
   },
 
+  get status(){ return status; },
+  async test(){ const was = enabled; enabled = true; await speak(pick(["Hey! Can you hear me? I'm your chess buddy.","Testing, testing. Ready to judge your moves.","Hi! If you can hear this, the voice works."])); enabled = was; return status; },
   speak, sanToSpoken, convertTeach
 };
 

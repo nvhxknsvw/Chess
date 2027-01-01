@@ -73,6 +73,44 @@ function follow(fen,pv,max=7){
   const b=flat(ch),t=ch.turn();if(!threats(b,t).some(x=>x.i===ix(m.to)))sw=matOf(b,c)-m0}
  return{sw,sans};
 }
+/* ---- positional features, for explaining WHY ---- */
+function play(fen,ucis){const ch=new root.Chess(fen);for(const u of ucis){if(!u||!ch.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}))break}return ch.fen()}
+const CEN=['d4','e4','d5','e5'].map(ix);
+function feat(fen,c){
+ const ch=new root.Chess(fen),b=flat(ch),o=opp(c),f=fen.split(' ');f[1]=c;f[3]='-';
+ let mob=0;try{const x=new root.Chess(f.join(' '));mob=x.moves().length}catch(e){}
+ const g=f.slice();g[1]=o;let omob=0;try{omob=new root.Chess(g.join(' ')).moves().length}catch(e){}
+ let cen=0;for(const s of CEN){cen+=attackers(b,s,c).length;if(b[s]&&b[s].c===c&&b[s].t==='p')cen+=1}
+ const k=kingSq(b,c),kr=k>>3,kf=k%8;let kd=0,hitters=new Set(),shield=0;
+ if(k>=0){for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++){const i=at(kr+x,kf+y);if(i<0)continue;const a=attackers(b,i,o);kd+=a.length;a.forEach(j=>hitters.add(j))}
+  const d=c==='w'?-1:1;for(const y of[-1,0,1])for(const x of[1,2]){const i=at(kr+d*x,kf+y);if(i>=0&&b[i]&&b[i].c===c&&b[i].t==='p')shield++}}
+ const loose=[];b.forEach((p,i)=>{if(p&&p.c===c&&p.t!=='k'&&p.t!=='p'&&attackers(b,i,o).length&&!attackers(b,i,c).length)loose.push(i)});
+ const files=[0,0,0,0,0,0,0,0];b.forEach((p,i)=>{if(p&&p.c===c&&p.t==='p')files[i%8]++});
+ const dbl=files.filter(n=>n>1).length,iso=files.filter((n,i)=>n&&!files[i-1]&&!files[i+1]).length;
+ const home=c==='w'?7:0,men=b.filter(p=>p&&p.t!=='p'&&p.t!=='k').length;
+ const undev=men>10?b.filter((p,i)=>p&&p.c===c&&'nb'.includes(p.t)&&(i>>3)===home).length:0;
+ return{mob,omob,cen,kd,hitters:[...hitters].map(i=>NAME[b[i].t]+' on '+sq(i)),shield,loose,dbl,iso,undev,b};
+}
+/* compare where your move leads vs where the best move leads (each after their best reply) */
+function reasons(fen,uci,bef,aft,G){
+ const c=new root.Chess(fen).turn(),th=opp(c),out=[];
+ const pa=play(fen,[uci,aft.lines[0].pv[0]]),pb=play(fen,bef.lines[0].pv.slice(0,2));
+ const A=feat(pa,c),Bf=feat(pb,c);
+ /* threat that was already there and got ignored */
+ const B0=flat(new root.Chess(fen)),A1=flat(new root.Chess(play(fen,[uci])));
+ const ign=threats(B0,th).filter(x=>A1[x.i]&&A1[x.i].c===c&&A1[x.i].t===x.t&&see(A1,x.i,th)>0&&x.i!==ix(uci.slice(0,2))).sort((a,b)=>b.g-a.g)[0];
+ if(ign){const w=attackers(A1,ign.i,th).map(i=>NAME[A1[i].t]+' on '+sq(i));out.push([10,`It ignores a threat that was already there: your ${NAME[ign.t]} on ${sq(ign.i)} was attacked by their ${list(w.slice(0,2))}, and your move did nothing about it`])}
+ const nl=A.loose.filter(i=>!Bf.loose.includes(i));
+ if(nl.length){const i=nl[0];out.push([9,`It leaves your ${NAME[A.b[i].t]} on ${sq(i)} attacked with nothing defending it`])}
+ if(A.kd-Bf.kd>=2||(Bf.shield-A.shield>=2)){out.push([8,`Your king gets more exposed: ${A.kd} attacks land on the squares around it, compared with ${Bf.kd} after ${G.san}${A.hitters.length?`. Watch their ${list(A.hitters.slice(0,2))}`:''}`])}
+ if(A.omob-Bf.omob>=5)out.push([6,`Their pieces get a lot more active: they have ${A.omob} moves available instead of ${Bf.omob}`]);
+ if(Bf.mob-A.mob>=5)out.push([5.5,`Your pieces get cramped: ${A.mob} possible moves instead of ${Bf.mob}`]);
+ if(Bf.cen-A.cen>=2)out.push([5,`You lose your grip on the center (d4, e4, d5, e5). Your control there drops from ${Bf.cen} to ${A.cen}`]);
+ if(A.dbl>Bf.dbl)out.push([4.5,'You end up with doubled pawns, which are hard to defend']);
+ if(A.iso>Bf.iso)out.push([4,'You end up with an isolated pawn with no pawns next to it to protect it']);
+ if(A.undev>Bf.undev)out.push([3.5,`You still have ${A.undev} knight${A.undev>1?'s or bishops':' or bishop'} sitting at home undeveloped`]);
+ out.sort((a,b)=>b[0]-a[0]);return out.slice(0,2).map(x=>x[1]+'.');
+}
 const worth=n=>['','a pawn','two pawns','a knight or bishop','a piece and a pawn','a rook','a rook and a pawn','a rook and two pawns'][Math.round(n)]||'a queen';
 
 /* ---- judging ---- */
@@ -109,19 +147,22 @@ function teach(fen,uci,bef,aft,J,fenAfter,over){
   else out.push({book:`${F.san} is a known opening move.`}[J.k]||`${F.san} keeps your position healthy.`);
   if(J.k==='brilliant')out.push('You give something up, and the engine says it works.');
   if(J.k==='great')out.push('It was the only move that kept your advantage. Everything else was clearly worse.');
-  if(!J.same&&J.k==='good'){const G=facts(fen,J.best);out.push(`${G.san} was a little stronger${G.f.length?', since it '+G.f[0]:''}.`)}
+  if(!J.same&&J.k==='good'){const G=facts(fen,J.best),r=aft&&aft.lines&&aft.lines[0]?reasons(fen,uci,bef,aft,G):[];out.push(`${G.san} was a little stronger${G.f.length?', since it '+G.f[0]:''}.`+(r[0]?' '+r[0]:''))}
  }else{
   if(over==='draw'){out.push(F.tag.stale?'That is stalemate. They have no legal move, so a better position turned into a draw.':'That lets the game end in a draw when you had better.');tag='stale'}
   else{
    const l=aft.lines[0],R=facts(fenAfter,l.pv[0],false),lost=follow(fenAfter,l.pv),wonBest=follow(fen,bef.lines[0].pv),b=bef.lines[0];
+   const G=facts(fen,J.best),why2=reasons(fen,uci,bef,aft,G);
    if(l.mate>0){out.push(l.mate===1?`This allows ${R.san}, which is mate.`:`This allows a forced mate in ${l.mate}, starting with ${R.san}.`);tag='mate'}
    else if(lost.sw>=1){out.push(`After ${R.san} you lose material worth about ${worth(lost.sw)}${R.f.length&&!/^wins/.test(R.f[0])?', because it '+R.f[0]:''}.`);tag=R.tag.fork?'fork':'hang'}
    else if(b.mate>0||wonBest.sw>=2){tag='missed'}
-   else{out.push(`Nothing falls right away, but ${R.san} is a strong reply${R.f.length?'. It '+list(R.f):''}.`);tag='position'}
-   const G=facts(fen,J.best);
+   else if(R.f.length&&/^wins|^trades/.test(R.f[0])){out.push(`Their best answer is ${R.san}. It ${list(R.f)}. You can get the material back, but it costs you time while they improve.`);tag='position'}
+   else{out.push(`Nothing is lost right away, but it hands them ${R.san}${R.f.length?', which '+list(R.f):''}.`);tag='position'}
+   out.push(...why2);
    out.push(b.mate>0?(b.mate===1?`You had mate with ${G.san}.`:`You had a forced mate in ${b.mate}, starting with ${G.san}.`)
     :tag==='missed'?`You missed ${G.san}, which wins about ${worth(wonBest.sw)}${G.f.length&&!/^wins/.test(G.f[0])?': it '+G.f[0]:''}.`
     :`Better was ${G.san}${G.f.length?', which '+list(G.f):''}.`);
+   if(lost.sans.length>=2&&l.mate==null)out.push(`The engine expects: ${lost.sans.slice(0,4).join(' ')}.`);
   }
   tip=TIPS[tag]||'';
  }
@@ -141,5 +182,5 @@ function pick(lines,T,rnd=Math.random){
  const s=lines.map(score),b=Math.max(...s),w=s.map(x=>Math.exp(-Math.min(1500,b-x)/T));let r=rnd()*w.reduce((a,c)=>a+c,0);
  for(let i=0;i<w.length;i++)if((r-=w[i])<=0)return lines[i].pv[0];return lines[0].pv[0];
 }
-root.Coach={facts,judge,teach,theirs,pick,score,win,LAB,TIPS,follow,see,flat,ix,attackers};
+root.Coach={feat,reasons,facts,judge,teach,theirs,pick,score,win,LAB,TIPS,follow,see,flat,ix,attackers};
 })(typeof window!=='undefined'?window:globalThis);
